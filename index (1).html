@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Кубок Дуэлей — карточный футбол</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: linear-gradient(160deg,#06231b 0%,#0a3d24 55%,#071a34 100%);
+    color:#fff; min-height:100vh; overflow-x:hidden;
+  }
+  .app { max-width:520px; margin:0 auto; padding:14px 14px 30px; min-height:100vh; display:flex; flex-direction:column; }
+  .screen { display:none; flex-direction:column; flex:1; animation: fadeIn .35s ease; }
+  .screen.active { display:flex; }
+  @keyframes fadeIn { from{opacity:0; transform:translateY(14px)} to{opacity:1; transform:none} }
+
+  .logo { margin:22px auto 4px; width:96px; height:96px; border-radius:28px;
+    background:linear-gradient(135deg,#00e676,#00b0ff); display:flex; align-items:center; justify-content:center;
+    font-size:50px; box-shadow:0 12px 40px rgba(0,200,120,.45); animation:float 3s ease-in-out infinite; }
+  @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+  h1 { text-align:center; font-size:27px; margin-top:12px; }
+  .subtitle { text-align:center; color:#bfe8d2; margin-top:8px; font-size:14.5px; line-height:1.55; }
+
+  .coins { display:flex; justify-content:center; gap:8px; align-items:center; margin-top:14px;
+    background:rgba(255,215,0,.10); border:1px solid rgba(255,215,0,.4); padding:10px 18px; border-radius:99px;
+    font-weight:800; font-size:17px; color:#ffd54f; width:max-content; margin-left:auto; margin-right:auto; }
+
+  .btn { margin-top:14px; padding:15px; border-radius:16px; border:none; font-size:16px; font-weight:700; color:#06231b;
+    background:linear-gradient(90deg,#00e676,#00c2a8); cursor:pointer; width:100%;
+    box-shadow:0 8px 28px rgba(0,220,140,.35); transition:transform .12s; }
+  .btn:active { transform:scale(.97); }
+  .btn.ghost { background:rgba(255,255,255,.08); color:#fff; border:1px solid rgba(255,255,255,.16); box-shadow:none; margin-top:12px; }
+
+  /* Матч */
+  .score { display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding:12px 16px;
+    border-radius:18px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.12); }
+  .side { text-align:center; }
+  .side .nm { font-size:12px; color:#bfe8d2; }
+  .side .g { font-size:26px; font-weight:800; }
+  .vs { font-size:12px; color:#9db8ac; text-align:center; }
+  .turn { text-align:center; margin-top:12px; font-size:15px; font-weight:700; color:#ffd54f; }
+
+  .field { margin-top:12px; padding:14px; border-radius:18px;
+    background:linear-gradient(180deg,rgba(0,230,118,.10),rgba(0,150,80,.04));
+    border:1px solid rgba(0,230,118,.25); }
+  .track { display:flex; align-items:center; gap:6px; }
+  .dot { flex:1; height:10px; border-radius:99px; background:rgba(255,255,255,.14); transition:background .3s; }
+  .dot.on { background:#00e676; box-shadow:0 0 12px rgba(0,230,118,.7); }
+  .dot.ai.on { background:#ff5252; box-shadow:0 0 12px rgba(255,82,82,.7); }
+  .ball { text-align:center; font-size:26px; margin-top:2px; }
+
+  .log { margin-top:12px; min-height:56px; padding:12px 14px; border-radius:16px;
+    background:rgba(0,0,0,.28); border:1px solid rgba(255,255,255,.08);
+    font-size:14.5px; line-height:1.5; text-align:center; }
+  .log b { color:#ffd54f; }
+
+  .hand { margin-top:14px; display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .hand.four { grid-template-columns:repeat(4,1fr); gap:8px; }
+  .card {
+    background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.05));
+    border:2px solid rgba(255,255,255,.16); border-radius:16px; padding:12px 6px; text-align:center;
+    cursor:pointer; transition:transform .12s;
+  }
+  .card:active { transform:scale(.95); }
+  .card .ic { font-size:28px; }
+  .card .nm { font-size:13px; font-weight:700; margin-top:6px; }
+  .card .dsc { font-size:10px; color:#cfe8dd; margin-top:4px; line-height:1.35; }
+
+  .goalBanner { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index:80; pointer-events:none; }
+  .goalBanner .txt { font-size:44px; font-weight:900; letter-spacing:2px; color:#fff;
+    text-shadow:0 0 30px rgba(0,230,118,.9),0 4px 18px rgba(0,0,0,.6); animation:goalPop .9s ease; }
+  @keyframes goalPop { 0%{transform:scale(.2); opacity:0} 60%{transform:scale(1.15)} 100%{transform:scale(1); opacity:1} }
+  .confetti { position:fixed; top:-30px; font-size:26px; z-index:90; animation:fall 2.4s linear forwards; pointer-events:none; }
+  @keyframes fall { to { transform:translateY(110vh) rotate(340deg); opacity:.2; } }
+
+  /* Наборы */
+  .packs { margin-top:14px; display:flex; flex-direction:column; gap:12px; }
+  .pack { display:flex; align-items:center; gap:14px; padding:14px; border-radius:18px; cursor:pointer;
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); transition:transform .12s; }
+  .pack:active { transform:scale(.97); }
+  .pack .pic { width:64px; height:64px; border-radius:16px; display:flex; align-items:center; justify-content:center; font-size:34px; flex-shrink:0; }
+  .pack .info { flex:1; }
+  .pack .info b { font-size:16px; }
+  .pack .info p { font-size:12px; color:#cfe8dd; margin-top:4px; line-height:1.4; }
+  .pack .price { padding:10px 14px; border-radius:12px; background:linear-gradient(90deg,#ffd54f,#ffb300); color:#3a2a00;
+    font-weight:800; font-size:14px; white-space:nowrap; }
+  .p1 .pic { background:linear-gradient(135deg,#8d5a2b,#c98a4b); }
+  .p2 .pic { background:linear-gradient(135deg,#8a949e,#d3dae1); }
+  .p3 .pic { background:linear-gradient(135deg,#c99a00,#ffe082); box-shadow:0 0 18px rgba(255,213,79,.35); }
+
+  /* Открытие набора */
+  .openTitle { text-align:center; margin-top:26px; font-size:19px; font-weight:800; }
+  .openHint { text-align:center; color:#bfe8d2; font-size:13px; margin-top:8px; }
+  .slots { margin-top:24px; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .slot { aspect-ratio:1/1.4; border-radius:16px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    font-size:30px; cursor:pointer; background:rgba(255,255,255,.08); border:2px solid rgba(255,255,255,.2);
+    transition:transform .25s, box-shadow .25s, background .25s; text-align:center; padding:6px; }
+  .slot.flipped { transform:rotateY(0) scale(1.02); }
+  .slot .fic { font-size:32px; }
+  .slot .fnm { font-size:11px; font-weight:800; margin-top:6px; line-height:1.2; }
+  .slot .fr { font-size:9px; letter-spacing:1px; text-transform:uppercase; font-weight:700; margin-top:4px; }
+  .slot .du { font-size:10px; color:#ffd54f; margin-top:4px; font-weight:700; }
+  .s1.flipped { background:linear-gradient(180deg,rgba(141,90,43,.55),rgba(201,138,75,.35)); border-color:#c98a4b; }
+  .s2.flipped { background:linear-gradient(180deg,rgba(138,148,158,.55),rgba(211,218,225,.30)); border-color:#d3dae1; }
+  .s3.flipped { background:linear-gradient(180deg,rgba(201,154,0,.55),rgba(255,224,130,.35)); border-color:#ffe082; box-shadow:0 0 24px rgba(255,213,79,.45); }
+  .s4.flipped { background:linear-gradient(180deg,rgba(123,47,247,.60),rgba(180,92,255,.40)); border-color:#b45cff; box-shadow:0 0 32px rgba(180,92,255,.6); }
+  .rar1 { color:#e8975a; } .rar2 { color:#c9d1d9; } .rar3 { color:#ffd54f; } .rar4 { color:#d59cff; }
+  .refund { text-align:center; margin-top:20px; color:#ffd54f; font-weight:800; font-size:16px; min-height:24px; }
+
+  /* Коллекция */
+  .colheader { display:flex; justify-content:space-between; align-items:center; margin-top:10px; }
+  .colheader h2 { font-size:20px; }
+  .bal { color:#ffd54f; font-weight:800; font-size:16px; }
+  .hint { font-size:12.5px; color:#bfe8d2; margin-top:8px; line-height:1.45; }
+  .cardlist { margin-top:12px; display:flex; flex-direction:column; gap:10px; }
+  .citem { display:flex; align-items:center; gap:12px; padding:12px; border-radius:16px;
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); }
+  .citem .ic { font-size:26px; width:52px; height:52px; border-radius:14px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .citem .info { flex:1; }
+  .citem .info b { font-size:15px; }
+  .citem .info p { font-size:12px; color:#cfe8dd; margin-top:3px; line-height:1.4; }
+  .citem .act { padding:10px 14px; border-radius:12px; font-size:13px; font-weight:700; border:none; cursor:pointer; white-space:nowrap; }
+  .act.equip { background:linear-gradient(90deg,#00e676,#00c2a8); color:#06231b; }
+  .act.on { background:rgba(255,255,255,.12); color:#ffd54f; border:1px solid rgba(255,215,0,.5); }
+  .rarity { font-size:10px; letter-spacing:1px; text-transform:uppercase; margin-top:2px; font-weight:700; }
+  .r1 .ic { background:linear-gradient(135deg,#8d5a2b,#c98a4b); }
+  .r2 .ic { background:linear-gradient(135deg,#8a949e,#d3dae1); }
+  .r3 .ic { background:linear-gradient(135deg,#c99a00,#ffe082); box-shadow:0 0 14px rgba(255,213,79,.3); }
+  .r4 .ic { background:linear-gradient(135deg,#7b2ff7,#b45cff); box-shadow:0 0 20px rgba(180,92,255,.5); }
+  .pos { font-size:10px; color:#9db8ac; }
+  .locked { opacity:.45; }
+
+  /* Результат */
+  .rbox { margin-top:22px; padding:26px 22px; border-radius:24px; text-align:center;
+    background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.1); }
+  .ricon { font-size:64px; animation:pop .5s ease; }
+  @keyframes pop { from{transform:scale(.3);opacity:0} to{transform:scale(1);opacity:1} }
+  .rscore { font-size:44px; font-weight:800; margin-top:8px;
+    background:linear-gradient(90deg,#00e676,#00c2ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .rrank { font-size:20px; font-weight:700; margin-top:6px; }
+  .rdesc { color:#bfe8d2; font-size:14px; margin-top:8px; line-height:1.5; }
+  .coinwin { margin-top:14px; display:inline-block; padding:10px 22px; border-radius:99px;
+    background:rgba(255,215,0,.12); border:1px solid rgba(255,215,0,.45); color:#ffd54f; font-weight:800; font-size:18px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div id="scrStart" class="screen active">
+    <div class="logo">⚽</div>
+    <h1>Кубок Дуэлей</h1>
+    <div class="subtitle">Карточный футбол с прокачкой.<br>Играй матчи, копи монеты, выбивай карточки из наборов.</div>
+    <div class="coins" id="startCoins">🪙 0</div>
+    <button class="btn" id="btnPlay">Играть ⚽</button>
+    <button class="btn ghost" id="btnPacks">Наборы 🎁</button>
+    <button class="btn ghost" id="btnColl">Коллекция 🎴</button>
+    <button class="btn ghost" id="btnRules">Правила 📖</button>
+  </div>
+
+  <div id="scrRules" class="screen">
+    <div class="rbox rules" style="text-align:left;">
+      <div style="text-align:center"><span style="font-size:40px">📖</span></div>
+      <p><b>Матч</b> — по 6 атак у каждой стороны (ходы чередуются). Больше мячей — победа. За матчи против ИИ капают монеты 🪙: победа приносит больше всего.</p>
+      <p><b>Атака:</b> за ход дают 3 карты. 🎯 Пас — +1 зона, риск отбора. ⚡ Рывок — сразу +2 зоны, большой риск. 📐 Навес (со 2-й зоны) — шанс на опасный удар. 🚀 Дальний — удар с любой зоны. ⚽ Удар (с 2-й зоны) — главный козырь. Атака длится до удара, потери мяча или 3 карт.</p>
+      <p><b>Защита:</b> 🦶 Подкат, 🧱 Стена, 😤 Прессинг, 🧤 Сейв. Угадал карту — срываешь атаку соперника.</p>
+      <p><b>Наборы 🎁:</b> покупай наборы за монеты и выбивай карточки. В наборе 3 карточки, редкость выпадает случайно: бронза → серебро → золото → легенда. Дубликат автоматически превращается в монеты.</p>
+      <p><b>Прокачка:</b> надевай до 3 карточек — их бонусы работают в каждом матче. Одноимённые бонусы не складываются: берётся лучший.</p>
+    </div>
+    <button class="btn" id="btnRulesBack">Понятно, на поле ⚽</button>
+  </div>
+
+  <div id="scrMatch" class="screen">
+    <div class="score">
+      <div class="side"><div class="nm">ТЫ</div><div class="g" id="gYou">0</div></div>
+      <div class="vs">⚽<br><span id="halfInfo">атака 1/6</span></div>
+      <div class="side"><div class="nm">СОПЕРНИК</div><div class="g" id="gAI">0</div></div>
+    </div>
+    <div class="turn" id="turnLabel">Твоя атака</div>
+    <div class="field">
+      <div class="track" id="track"></div>
+      <div class="ball" id="ballIcon">⚽</div>
+    </div>
+    <div class="log" id="log">Свисток!</div>
+    <div class="hand" id="hand"></div>
+  </div>
+
+  <div id="scrPacks" class="screen">
+    <div class="colheader"><h2>Наборы</h2><div class="bal" id="packCoins">🪙 0</div></div>
+    <div class="hint">В каждом наборе 3 карточки. Дубликат автоматически превращается в монеты. Шансы открыты — честно, без скрытых ставок.</div>
+    <div class="packs" id="packs"></div>
+    <div class="back" id="btnPacksBack">← на главную</div>
+  </div>
+
+  <div id="scrOpen" class="screen">
+    <div class="openTitle" id="openTitle">Набор открыт!</div>
+    <div class="openHint">Нажимай на карточки, чтобы перевернуть</div>
+    <div class="slots" id="slots"></div>
+    <div class="refund" id="refund"></div>
+    <button class="btn" id="btnKeep" style="display:none;">Забрать всё 🎉</button>
+  </div>
+
+  <div id="scrColl" class="screen">
+    <div class="colheader"><h2>Коллекция</h2><div class="bal" id="collCoins">🪙 0</div></div>
+    <div class="hint">Надевай до 3 карточек — их бонусы работают в каждом матче. Одноимённые бонусы не складываются: берётся лучший. Открывай наборы, чтобы получить карточки. Фанатский проект, не связан с клубами и игроками.</div>
+    <div class="cardlist" id="cardlist"></div>
+    <div class="back" id="btnCollBack">← на главную</div>
+  </div>
+
+  <div id="scrResult" class="screen">
+    <div class="rbox">
+      <div class="ricon" id="ricon">🏆</div>
+      <div class="rscore" id="rscore">0 : 0</div>
+      <div class="rrank" id="rrank"></div>
+      <div class="rdesc" id="rdesc"></div>
+      <div class="coinwin" id="coinWin">+0 🪙</div>
+    </div>
+    <button class="btn" id="btnAgain">Матч-реванш 🔁</button>
+    <button class="btn ghost" id="btnOpenPack">Открыть набор 🎁</button>
+    <button class="btn ghost" id="btnShare">Поделиться 📤</button>
+    <div class="back" id="btnHome">← на главную</div>
+  </div>
+
+</div>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor('#06231b'); } catch(e){} }
+function haptic(ok){ try { tg.HapticFeedback.impactOccurred(ok?'light':'medium'); } catch(e){} }
+
+const rnd = () => Math.random();
+const pick = arr => arr[Math.floor(rnd()*arr.length)];
+const ZONE_NAMES = ['Своя зона','Центр поля','Третья зона','Перед воротами'];
+
+const ATK = {
+  pass:  { ic:'🎯', nm:'Пас',     dsc:'Движение +1 зона' },
+  dash:  { ic:'⚡', nm:'Рывок',   dsc:'Сразу +2 зоны, риск' },
+  cross: { ic:'📐', nm:'Навес',   dsc:'Шанс на опасный удар' },
+  long:  { ic:'🚀', nm:'Дальний', dsc:'Удар с любой зоны' },
+  shot:  { ic:'⚽', nm:'Удар',    dsc:'Удар по воротам!' },
+};
+const DEF = {
+  tackle:  { ic:'🦶', nm:'Подкат',    dsc:'Шанс отобрать мяч' },
+  wall:    { ic:'🧱', nm:'Стена',     dsc:'Отбор или срыв удара' },
+  press:   { ic:'😤', nm:'Прессинг',  dsc:'Снижает удар ИИ' },
+  save:    { ic:'🧤', nm:'Сейв',      dsc:'Лучший шанс снять удар' },
+};
+
+// --- Коллекция: 30 карточек по редкостям. r: 1 бронза, 2 серебро, 3 золото, 4 легенда ---
+const SHOP = [
+  // БРОНЗА
+  { id:'dyuba',    nm:'Артём Дзюба',       ic:'🐻', pos:'FW', r:1, key:'shot',   v:0.08, eff:'Удар: шанс +8%' },
+  { id:'oblyakov', nm:'Иван Обляков',      ic:'🎯', pos:'MF', r:1, key:'pass',   v:0.22, eff:'Пас: риск отбора 30% → 22%' },
+  { id:'osipenko', nm:'Максим Осипенко',   ic:'🦶', pos:'DF', r:1, key:'tackle', v:0.58, eff:'Подкат: отбор 50% → 58%' },
+  { id:'safonov',  nm:'Матвей Сафонов',    ic:'🧤', pos:'GK', r:1, key:'save',   v:0.40, eff:'Сейв: снятие удара 25% → 40%' },
+  { id:'glushenkov',nm:'Марк Глушенков',   ic:'🚀', pos:'FW', r:1, key:'long',   v:0.05, eff:'Дальний: шанс +5%' },
+  { id:'zakharyan',nm:'Арсен Захарян',     ic:'⚡', pos:'MF', r:1, key:'dash',   v:0.60, eff:'Рывок: успех 55% → 60%' },
+  { id:'zenit',    nm:'Зенит',             ic:'🟦', pos:'СХЕМА', r:1, key:'press', v:0.30, eff:'Прессинг: −30% к удару ИИ' },
+  // СЕРЕБРО
+  { id:'golovin',  nm:'Александр Головин', ic:'⚡', pos:'MF', r:2, key:'dash',   v:0.65, eff:'Рывок: успех 55% → 65%' },
+  { id:'miranchuk',nm:'Алексей Миранчук',  ic:'📐', pos:'MF', r:2, key:'cross',  v:0.55, eff:'Навес: удар после навеса 45% → 55%' },
+  { id:'diveev',   nm:'Игорь Дивеев',      ic:'🦶', pos:'DF', r:2, key:'tackle', v:0.60, eff:'Подкат: отбор 50% → 60%' },
+  { id:'ederson',  nm:'Эдерсон',           ic:'🧤', pos:'GK', r:2, key:'save',   v:0.50, eff:'Сейв: снятие удара 25% → 50%' },
+  { id:'sobolev',  nm:'Александр Соболев', ic:'⚽', pos:'FW', r:2, key:'shot',   v:0.10, eff:'Удар: шанс +10%' },
+  { id:'spartak',  nm:'Спартак',           ic:'🔴', pos:'СХЕМА', r:2, key:'cross', v:0.58, eff:'Атака через фланги: навес 45% → 58%' },
+  { id:'cska',     nm:'ЦСКА',              ic:'🔵', pos:'СХЕМА', r:2, key:'tackle',v:0.62, eff:'Жёсткая оборона: подкат 50% → 62%' },
+  // ЗОЛОТО
+  { id:'foden',    nm:'Фил Фоден',         ic:'⚡', pos:'MF', r:3, key:'dash',   v:0.68, eff:'Рывок: успех 55% → 68%' },
+  { id:'bruno',    nm:'Бруно Фернандеш',   ic:'🚀', pos:'MF', r:3, key:'long',   v:0.12, eff:'Дальний: шанс +12%' },
+  { id:'hakimi',   nm:'Ашраф Хакими',      ic:'🦶', pos:'DF', r:3, key:'tackle', v:0.65, eff:'Подкат: отбор 50% → 65%' },
+  { id:'saliba',   nm:'Вильям Салиба',     ic:'🧱', pos:'DF', r:3, key:'wall',   v:0.50, eff:'Стена: отбор 35% → 50%' },
+  { id:'haaland',  nm:'Эрлинг Холанд',     ic:'⚽', pos:'FW', r:3, key:'shot',   v:0.13, eff:'Удар: шанс +13%' },
+  { id:'real',     nm:'Реал Мадрид',       ic:'👑', pos:'СХЕМА', r:3, key:'shot',  v:0.12, eff:'Королевская манера: удар +12%' },
+  { id:'barca',    nm:'Барселона',         ic:'🔵', pos:'СХЕМА', r:3, key:'pass',  v:0.18, eff:'Тики-така: риск отбора 30% → 18%' },
+  { id:'liverpool',nm:'Ливерпуль',         ic:'🔴', pos:'СХЕМА', r:3, key:'press', v:0.35, eff:'Прессинг: −35% к удару ИИ' },
+  // ЛЕГЕНДА
+  { id:'messi',    nm:'Лионель Месси',     ic:'🐐', pos:'FW', r:4, key:'shot',   v:0.15, eff:'Удар: шанс +15%' },
+  { id:'mbappe',   nm:'Килиан Мбаппе',     ic:'💨', pos:'FW', r:4, key:'dash',   v:0.75, eff:'Рывок: успех 55% → 75%' },
+  { id:'debruyne', nm:'Кевин Де Брюйне',   ic:'🎯', pos:'MF', r:4, key:'pass',   v:0.15, eff:'Пас: риск отбора 30% → 15%' },
+  { id:'courtois', nm:'Тибо Куртуа',       ic:'🧤', pos:'GK', r:4, key:'save',   v:0.60, eff:'Сейв: снятие удара 25% → 60%' },
+  { id:'vandijk',  nm:'Вирджил ван Дейк',  ic:'🦶', pos:'DF', r:4, key:'tackle', v:0.70, eff:'Подкат: отбор 50% → 70%' },
+  { id:'ronaldo',  nm:'Криштиану Роналду', ic:'🚀', pos:'FW', r:4, key:'long',   v:0.15, eff:'Дальний: шанс +15%' },
+  { id:'city',     nm:'Манчестер Сити',    ic:'🌀', pos:'СХЕМА', r:4, key:'captain', v:1,  eff:'Схема 4-3-3: 4 карты в атаке вместо 3' },
+  { id:'bavaria',  nm:'Бавария',           ic:'🎯', pos:'СХЕМА', r:4, key:'long',   v:0.16, eff:'Точная бомбардировка: дальний +16%' },
+];
+const RAR = { 1:'бронза', 2:'серебро', 3:'золото', 4:'легенда' };
+const DUPE = { 1:40, 2:80, 3:150, 4:300 };
+
+// --- Наборы: цена и шансы редкостей на каждую из 3 карточек ---
+const PACKS = [
+  { id:'bronze', nm:'Бронзовый набор', ic:'📦', price:100,
+    dsc:'3 карточки. Шансы: бронза 60%, серебро 32%, золото 8%. Быстрый способ начать коллекцию.',
+    odds:[[1,0.60],[2,0.32],[3,0.08]], guarantee:0 },
+  { id:'silver', nm:'Серебряный набор', ic:'🎁', price:250,
+    dsc:'3 карточки. Шансы: бронза 18%, серебро 55%, золото 24%, легенда 3%.',
+    odds:[[1,0.18],[2,0.55],[3,0.24],[4,0.03]], guarantee:0 },
+  { id:'gold', nm:'Золотой набор', ic:'✨', price:600,
+    dsc:'3 карточки. Шансы: серебро 35%, золото 55%, легенда 10%. Гарантия: минимум одна золотая!',
+    odds:[[2,0.35],[3,0.55],[4,0.10]], guarantee:3 },
+];
+
+function store(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+function load(k, d){ try { const v = JSON.parse(localStorage.getItem(k)); return (v===null||v===undefined)?d:v; } catch(e){ return d; } }
+let coins = load('cf_coins', 0);
+let owned = load('cf_owned', []);
+let equipped = load('cf_equipped', []);
+let opened = load('cf_packs', 0);
+const has = id => equipped.indexOf(id) > -1;
+const isOwned = id => owned.indexOf(id) > -1;
+function best(key){
+  const vals = SHOP.filter(i => has(i.id) && i.key===key).map(i => i.v);
+  if (!vals.length) return null;
+  return (key==='pass') ? Math.min(...vals) : Math.max(...vals);
+}
+
+function handForZone(z){
+  let hand = (z<2) ? ['pass','dash','long'] : (z===2 ? ['shot','cross','long'] : ['shot','long','cross']);
+  if (best('captain')) hand = hand.concat([pick(hand)]);
+  return hand;
+}
+const passFail  = () => { const v = best('pass');  return v===null ? 0.30 : v; };
+const dashOk    = () => { const v = best('dash');  return v===null ? 0.55 : v; };
+const tackleOk  = () => { const v = best('tackle');return v===null ? 0.50 : v; };
+const saveOk    = () => { const v = best('save');  return v===null ? 0.25 : v; };
+const crossOk   = () => { const v = best('cross'); return v===null ? 0.45 : v; };
+const wallSteal = () => { const v = best('wall');  return v===null ? 0.35 : v; };
+const pressCut  = () => { const v = best('press'); return v===null ? 0.20 : v; };
+const shotCh    = z => Math.min(0.92, 0.25 + 0.15*z + (best('shot')||0));
+const longCh    = z => Math.min(0.90, 0.10 + 0.15*z + (best('long')||0));
+
+let S = null;
+let openState = null;
+const $ = id => document.getElementById(id);
+function show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active')); $(id).classList.add('active'); }
+
+function renderStart(){ $('startCoins').textContent = '🪙 ' + coins; show('scrStart'); }
+
+// --- Наборы ---
+function renderPacks(){
+  $('packCoins').textContent = '🪙 ' + coins;
+  const box = $('packs'); box.innerHTML='';
+  PACKS.forEach(p=>{
+    const el = document.createElement('div');
+    el.className = 'pack p' + Math.min(3, p.guarantee===0 ? (p.id==='bronze'?1:2) : 3);
+    el.innerHTML = '<div class="pic">'+p.ic+'</div><div class="info"><b>'+p.nm+'</b><p>'+p.dsc+'</p></div>'+
+      '<div class="price">'+p.price+' 🪙</div>';
+    el.onclick = ()=>buyPack(p);
+    box.appendChild(el);
+  });
+  show('scrPacks');
+}
+
+function rollPack(p){
+  const drops = [];
+  for (let i=0;i<3;i++){
+    let r = Math.random();
+    let acc = 0, rar = 1;
+    for (const [rr, w] of p.odds){ acc += w; if (r < acc){ rar = rr; break; } }
+    drops.push(rar);
+  }
+  if (p.guarantee && drops.indexOf(p.guarantee) === -1) drops[Math.floor(rnd()*3)] = p.guarantee;
+  return drops;
+}
+
+function buyPack(p){
+  if (coins < p.price){ toast('Не хватает монет — сыграй матч, они капают за каждый!'); return; }
+  coins -= p.price; opened++;
+  store('cf_coins',coins); store('cf_packs',opened);
+  haptic(true);
+  const rarities = rollPack(p);
+  openState = { drops:[], refundTotal:0 };
+  show('scrOpen');
+  $('openTitle').textContent = p.ic + ' ' + p.nm + ' открыт!';
+  $('openHint').textContent = 'Нажимай на карточки, чтобы перевернуть';
+  $('refund').textContent = '';
+  $('btnKeep').style.display = 'none';
+  const slots = $('slots'); slots.innerHTML='';
+  rarities.forEach((rar, i)=>{
+    const slot = document.createElement('div');
+    slot.className = 'slot s' + rar;
+    slot.innerHTML = '<div style="font-size:34px">❔</div><div class="fr" style="color:#9db8ac;margin-top:6px">???</div>';
+    slot.onclick = ()=>{
+      if (slot.classList.contains('flipped')) return;
+      const pool = SHOP.filter(it => it.r === rar);
+      const item = pick(pool);
+      let dupe = 0;
+      if (isOwned(item.id)) { dupe = DUPE[rar]; coins += dupe; openState.refundTotal += dupe; }
+      else owned.push(item.id);
+      store('cf_owned', owned); store('cf_coins', coins);
+      slot.classList.add('flipped');
+      slot.innerHTML = '<div class="fic">'+item.ic+'</div><div class="fnm">'+item.nm+'</div>'+
+        '<div class="fr rar'+rar+'">'+RAR[rar]+'</div>' + (dupe ? '<div class="du">дубль +'+dupe+' 🪙</div>' : '<div class="du" style="color:#7ce8b0">новая!</div>');
+      haptic(true);
+      if (rar===4) try{ tg.HapticFeedback.notificationOccurred('success'); }catch(e){}
+      openState.drops.push(item.id);
+      const allDone = document.querySelectorAll('#slots .flipped').length === 3;
+      if (allDone){
+        if (openState.refundTotal>0) $('refund').textContent = 'Дубликаты превращены: +' + openState.refundTotal + ' 🪙';
+        else $('refund').textContent = 'Весь набор — новые карточки! 🎉';
+        $('btnKeep').style.display = 'block';
+        if (rarities.indexOf(3)>-1 || rarities.indexOf(4)>-1) confettiFx();
+      }
+    };
+    slots.appendChild(slot);
+  });
+}
+
+function toast(msg){
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:70;background:rgba(10,40,30,.95);border:1px solid rgba(0,230,118,.4);padding:12px 18px;border-radius:14px;font-size:13.5px;max-width:320px;text-align:center;';
+  el.textContent = msg; document.body.appendChild(el); setTimeout(()=>el.remove(), 2200);
+}
+
+// --- Коллекция ---
+function renderCollection(){
+  $('collCoins').textContent = '🪙 ' + coins;
+  const box = $('cardlist'); box.innerHTML='';
+  SHOP.forEach(item=>{
+    const own = isOwned(item.id);
+    const on = has(item.id);
+    const el = document.createElement('div');
+    el.className = 'citem r' + item.r + (own?'':' locked');
+    el.innerHTML = '<div class="ic">'+(own?item.ic:'❔')+'</div><div class="info"><b>'+(own?item.nm:'Не открыта')+'</b>'+
+      '<div class="rarity rar'+item.r+'">'+RAR[item.r]+' · '+item.pos+'</div><p>'+(own?item.eff:'Выбей из набора в разделе «Наборы»')+'</p></div>';
+    if (own){
+      const btn = document.createElement('button');
+      if (!on){
+        btn.className='act equip'; btn.textContent='надеть';
+        btn.onclick = ()=>{
+          if (equipped.length >= 3){ toast('Уже 3 карты надеты. Сними одну, чтобы надеть эту.'); return; }
+          equipped.push(item.id); store('cf_equipped',equipped);
+          haptic(true); renderCollection();
+        };
+      } else {
+        btn.className='act on'; btn.textContent='снять';
+        btn.onclick = ()=>{ equipped = equipped.filter(x=>x!==item.id); store('cf_equipped',equipped); haptic(true); renderCollection(); };
+      }
+      el.appendChild(btn);
+    }
+    box.appendChild(el);
+  });
+  show('scrColl');
+}
+
+// --- Матч ---
+function newMatch(){
+  S = { aYou:0, aAI:0, gYou:0, gAI:0, phase:null, zone:0, aiZone:0, turnIdx:0, busy:false };
+  show('scrMatch'); updateBoard(); nextAttack();
+}
+
+function updateBoard(){
+  $('gYou').textContent = S.gYou; $('gAI').textContent = S.gAI;
+  const total = S.aYou + S.aAI;
+  const n = (total % 2 === 0) ? S.aYou+1 : S.aAI+1;
+  $('halfInfo').textContent = (total<6 ? '1-й тайм' : '2-й тайм') + ' · атака ' + n + '/6';
+}
+
+function drawTrack(z, aiMode){
+  const tr = $('track'); tr.innerHTML='';
+  for (let i=0;i<4;i++){
+    const d = document.createElement('div');
+    d.className = 'dot' + (aiMode?' ai':'') + (i<z?' on':'');
+    tr.appendChild(d);
+  }
+}
+function ballPos(){ $('ballIcon').textContent='⚽'; }
+function setLog(html){ $('log').innerHTML = html; }
+
+function nextAttack(){
+  updateBoard();
+  const total = S.aYou + S.aAI;
+  if (total >= 12){ finishMatch(); return; }
+  if (total % 2 === 0){
+    S.phase='attack'; S.zone=0; S.turnIdx=0;
+    drawTrack(0,false); ballPos();
+    $('turnLabel').textContent='Твоя атака #' + (S.aYou+1);
+    setLog(S.aYou===0 ? 'Свисток! Первый мяч разыгрываем.' : 'Мяч у тебя. Выбирай карту.');
+    dealAttack();
+  } else { aiAttack(); }
+}
+
+function dealAttack(){
+  const hand = handForZone(S.zone).slice();
+  const box = $('hand');
+  box.className = 'hand' + (hand.length>3 ? ' four' : '');
+  box.innerHTML='';
+  hand.forEach(k=>{
+    const c = ATK[k];
+    const el = document.createElement('div'); el.className='card';
+    el.innerHTML = '<div class="ic">'+c.ic+'</div><div class="nm">'+c.nm+'</div><div class="dsc">'+c.dsc+'</div>';
+    el.onclick = ()=>playAttackCard(k);
+    box.appendChild(el);
+  });
+}
+
+function playAttackCard(k){
+  if (S.busy) return; S.busy=true; haptic(true);
+  const z = S.zone; S.turnIdx++;
+
+  const endYourAttack = ()=>{
+    S.aYou++;
+    if (S.aYou===6){ setLog('Первый тайм завершён! Мяч у соперника.'); updateBoard(); setTimeout(()=>nextAttack(), 700); }
+    else nextAttack();
+  };
+  const endAttack = (msg, goal, cont)=>{
+    if (goal) S.gYou++;
+    setLog(msg); updateBoard();
+    setTimeout(()=>{ S.busy=false;
+      if (goal) { goalFx(); setTimeout(endYourAttack, 1400); }
+      else if (cont) { if (S.turnIdx>=3){ endYourAttack(); } else { dealAttack(); } }
+      else { endYourAttack(); }
+    }, 900);
+  };
+
+  if (k==='pass'){
+    if (rnd()<1-passFail()) { S.zone=Math.min(3,z+1); drawTrack(S.zone,false); endAttack('Чистый пас! ' + ZONE_NAMES[S.zone] + '.', false, true); }
+    else endAttack('🎯 Пас перехвачен! Мяч потерян.', false);
+  }
+  else if (k==='dash'){
+    if (rnd()<dashOk()) { S.zone=Math.min(3,z+2); drawTrack(S.zone,false); endAttack('⚡ Рывок удался! ' + ZONE_NAMES[S.zone] + '.', false, true); }
+    else endAttack('⚡ Рывок оборван. Мяч потерян.', false);
+  }
+  else if (k==='cross'){
+    if (rnd()<0.50){
+      setLog('📐 Навес! Прострел в штрафную…');
+      setTimeout(()=>{
+        if (rnd()<crossOk()) endAttack('📐 Навес → <b>ГОЛ!</b> ⚽ Забиваешь!', true);
+        else endAttack(pick(MISS) + ' Навес не прошёл.', false);
+      },800);
+    } else endAttack('📐 Навес перехвачен. Мяч потерян.', false);
+  }
+  else if (k==='long'){
+    if (rnd()<longCh(z)) endAttack('🚀 <b>Дальний в угол — ГОЛ!</b> ⚽', true);
+    else endAttack('🚀 Дальний: ' + (rnd()<0.5 ? pick(GKP) : pick(MISS)), false);
+  }
+  else if (k==='shot'){
+    if (rnd()<shotCh(z)) endAttack('⚽ <b>ГОЛ!</b> Сетка дрогнула!', true);
+    else endAttack('⚽ Удар: ' + pick(GKP), false);
+  }
+}
+
+function goalFx(){
+  const b = document.createElement('div'); b.className='goalBanner';
+  b.innerHTML='<div class="txt">ГОЛ! ⚽</div>'; document.body.appendChild(b);
+  setTimeout(()=>b.remove(), 1000);
+  const em=['🎉','⭐','⚽','✨'];
+  for(let i=0;i<20;i++){ const c=document.createElement('div'); c.className='confetti'; c.textContent=em[i%em.length];
+    c.style.left=Math.random()*100+'vw'; c.style.animationDelay=Math.random()*0.6+'s'; document.body.appendChild(c);
+    setTimeout(()=>c.remove(),3200); }
+  if (tg) try{ tg.HapticFeedback.notificationOccurred('success'); }catch(e){}
+}
+
+const GKP = ['Сейв вратаря!','Голкипер тащит!','Вратарь парировал!'];
+const MISS = ['Мимо! Штанга гудит.','Выше ворот!','Заблокировано защитой!'];
+
+function aiAttack(){
+  S.phase='defense'; S.busy=false;
+  drawTrack(S.aiZone,true); ballPos();
+  $('turnLabel').textContent='Атака соперника #' + (S.aAI+1);
+  setLog('Соперник с мячом. Выбери карту защиты.');
+  dealDefense();
+}
+
+function dealDefense(){
+  const keys = Object.keys(DEF).sort(()=>rnd()-0.5).slice(0,3);
+  const box = $('hand'); box.className='hand'; box.innerHTML='';
+  keys.forEach(k=>{
+    const c = DEF[k];
+    const el = document.createElement('div'); el.className='card';
+    el.innerHTML='<div class="ic">'+c.ic+'</div><div class="nm">'+c.nm+'</div><div class="dsc">'+c.dsc+'</div>';
+    el.onclick=()=>playDefense(k);
+    box.appendChild(el);
+  });
+}
+
+function aiShootChance(z){ return Math.max(0.15, 0.25 + 0.15*z); }
+
+function playDefense(k){
+  if (S.busy) return; S.busy=true; haptic(true);
+  const z = S.aiZone;
+  let stolen=false, blocked=false, pressShot=false;
+
+  if (k==='tackle'){ if (rnd()<tackleOk()) stolen=true; }
+  else if (k==='wall'){ const r=rnd(); if (r<wallSteal()) stolen=true; else if (r<wallSteal()+0.45) blocked=true; }
+  else if (k==='press'){ pressShot=true; }
+  else if (k==='save'){ if (rnd()<0.25) stolen=true; }
+
+  const endAI = (msg, goal)=>{
+    if (goal) S.gAI++;
+    setLog(msg); updateBoard();
+    setTimeout(()=>{ S.busy=false; S.aAI++; nextAttack(); }, 800);
+  };
+
+  if (stolen){ endAI('🦶 Ты отобрал мяч! Атака сорвана.', false); return; }
+  if (blocked){ endAI('🧱 Стена встала. Соперник не ударил.', false); return; }
+
+  const shoot = (z>=2 && rnd() < (pressShot ? 0.45 : 0.65));
+  if (shoot){
+    let ch = aiShootChance(z) - (pressShot?pressCut():0);
+    if (k==='save') ch = Math.max(0.08, ch - saveOk());
+    if (rnd() < ch){ endAI('💥 Соперник бьёт и <b>ГОЛ</b>. Ничего не поделаешь.', true); }
+    else endAI('🧤 Удар соперника: ' + pick(GKP) + (k==='save' ? ' Твой сейв помог!' : ''), false);
+  } else {
+    if (k==='press'){ S.aiZone=Math.min(3,z+1); drawTrack(S.aiZone,true); setLog('😤 Прессинг: ИИ всё же продвинулся на 1 зону.'); }
+    else if (rnd()<0.65){ S.aiZone=Math.min(3,z+1); drawTrack(S.aiZone,true);
+      setLog(S.aiZone===3 ? 'ИИ у твоих ворот! Теперь любой его удар опасен.' : 'ИИ продвинулся: ' + ZONE_NAMES[S.aiZone] + '.'); }
+    else { S.aiZone=Math.min(3,z+2); drawTrack(S.aiZone,true); setLog('Рывок соперника на 2 зоны!'); }
+  }
+  setTimeout(()=>{S.busy=false;}, 400);
+}
+
+// --- Итог матча ---
+function finishMatch(){
+  const win = S.gYou > S.gAI, tie = S.gYou===S.gAI;
+  const earned = 20 + 20*S.gYou + (win?40:0) + (tie?10:0);
+  coins += earned; store('cf_coins', coins);
+
+  $('rscore').textContent = S.gYou + ' : ' + S.gAI;
+  $('coinWin').textContent = '+' + earned + ' 🪙';
+  if (tie){ $('ricon').textContent='🤝'; $('rrank').textContent='Ничья'; $('rdesc').textContent='Ровный матч. В реванше всё решится.'; }
+  else if (win){ $('ricon').textContent='🏆'; $('rrank').textContent='Победа!'; $('rdesc').textContent='Ты разложил соперника по картам. Монеты можно вложить в набор!'; }
+  else { $('ricon').textContent='😤'; $('rrank').textContent='Поражение'; $('rdesc').textContent='Соперник был хитрее. Монеты всё равно получены — качайся!'; }
+  show('scrResult');
+  if (win) confettiFx();
+}
+
+function confettiFx(){
+  const em=['🎉','⭐','⚽','✨','🏆'];
+  for(let i=0;i<24;i++){ const c=document.createElement('div'); c.className='confetti'; c.textContent=em[i%em.length];
+    c.style.left=Math.random()*100+'vw'; c.style.animationDelay=Math.random()*0.8+'s'; document.body.appendChild(c);
+    setTimeout(()=>c.remove(),3600); }
+}
+
+$('btnPlay').onclick = ()=>{ haptic(true); newMatch(); };
+$('btnRules').onclick = ()=>show('scrRules');
+$('btnRulesBack').onclick = ()=>renderStart();
+$('btnPacks').onclick = ()=>{ haptic(true); renderPacks(); };
+$('btnPacksBack').onclick = ()=>renderStart();
+$('btnKeep').onclick = ()=>{ haptic(true); renderCollection(); };
+$('btnColl').onclick = ()=>{ haptic(true); renderCollection(); };
+$('btnCollBack').onclick = ()=>renderStart();
+$('btnAgain').onclick = ()=>{ haptic(true); newMatch(); };
+$('btnOpenPack').onclick = ()=>{ haptic(true); renderPacks(); };
+$('btnHome').onclick = ()=>renderStart();
+$('btnShare').onclick = ()=>{
+  const txt = '⚽ Мой матч в «Кубке Дуэлей»: ' + S.gYou + ':' + S.gAI + (S.gYou>S.gAI?' — победа! 🏆':(S.gYou<S.gAI?' — разнос 😤':' — ничья 🤝')) + ' Забей мне в ответ!';
+  const url = 'https://t.me/share/url?url=' + encodeURIComponent('https://t.me/umnyi_vecher_quiz_bot/football') + '&text=' + encodeURIComponent(txt);
+  if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url,'_blank');
+};
+
+renderStart();
+</script>
+</body>
+</html>
